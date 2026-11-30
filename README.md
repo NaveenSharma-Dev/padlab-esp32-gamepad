@@ -42,21 +42,21 @@ After upload, open PadLab in Edge or Chrome and choose **Connect controller**. I
 
 Windows pairing only connects the controller's Xbox HID function; it does not install PadLab's BLE configuration service. First upload the PadLab sketch above. Then temporarily disconnect the controller from Windows Bluetooth while opening the device chooser, so the controller can advertise. In the chooser select **ESP32 Gamepad**. If you select it and PadLab reports that the configuration service is missing, the old firmware is still running or the upload did not complete. Macros reach a game only while the host has an active Xbox HID connection; whether Windows maintains that connection alongside the app's GATT session depends on its Bluetooth stack.
 
-## Preserved hardware setup
+## Wiring guide
 
-| Input | GPIO | Calibration |
+| Component / signal | ESP32 GPIO | Wiring / calibration |
 |---|---:|---:|
-| Left X | 32 | min 0, centre 1886, max 4095 |
-| Left Y | 33 | min 0, centre 1856, max 4095 |
-| Right X | 34 | min 0, centre 1840, max 4095 |
-| Right Y | 35 | min 0, centre 1815, max 4095 |
-| A / B / X / Y | 4 / 18 / 16 / 5 | — |
-| RT / RB / LT / LB | 22 / 23 / 3 / 1 | — |
-| D-pad up / left / down / right | 25 / 14 / 27 / 26 | — |
-| Start / Select / L3 / R3 | 17 / 13 / 21 / 19 | — |
-| WS2812 | 2 | Blue while waiting, green when Xbox HID is connected |
+| Left stick X / VRx | GPIO32 | centre 1886; range 0–4095; deadzone 75 |
+| Left stick Y / VRy | GPIO33 | centre 1856; range 0–4095; deadzone 75 |
+| Right stick X / VRx | GPIO34 | centre 1840; range 0–4095; deadzone 75 |
+| Right stick Y / VRy | GPIO35 | centre 1815; range 0–4095; deadzone 75 |
+| Face buttons: A / B / X / Y | A=GPIO4, B=GPIO18, X=GPIO16, Y=GPIO5 | — |
+| Shoulder buttons and triggers | RT=GPIO22, RB=GPIO23, LT=GPIO3, LB=GPIO1 | — |
+| D-pad directions | Up=GPIO25, Left=GPIO14, Down=GPIO27, Right=GPIO26 | — |
+| Menu buttons / stick clicks | Start=GPIO17, Select=GPIO13, L3=GPIO21, R3=GPIO19 | — |
+| WS2812 data (DIN) | GPIO2 | LED status: blue while waiting, green when Xbox HID is connected; share GND and power per module rating. |
 
-All four axes start with a 75-count deadzone. X axes are non-inverted and Y axes are inverted, matching the firmware direction handling in the referenced design. The app stores independent min, centre, max, deadzone, gain, curve, and invert settings per axis. Capturing centre values averages recent live samples; min/max capture uses the current raw reading, so move one axis to its physical limit before pressing capture.
+Joystick wiring: connect each module VCC to ESP32 3V3, GND to common GND, and X/VRx and Y/VRy outputs to the GPIOs above; keep analog outputs at or below 3V3. Button wiring: connect each switch between its assigned GPIO and GND; the firmware uses internal pull-ups, so pressed reads LOW. All component grounds must be common. The ADC range is 0–4095; X axes are normal and Y axes inverted. GPIO1/3 are used by LB/LT, so keep USB serial logging disabled. GPIO2/GPIO5 are boot-strapping pins; disconnect the LED or Y button if booting fails. Centre capture averages recent readings; move each axis to its physical endpoint before min/max capture.
 
 ## BLE configuration protocol
 
