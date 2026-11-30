@@ -1,0 +1,10 @@
+{
+  "name": "PadLab ESP32 Gamepad Control Center",
+  "short_name": "PadLab",
+  "description": "Tune and manage your ESP32 Bluetooth gamepad.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#10131a",
+  "theme_color": "#10131a",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

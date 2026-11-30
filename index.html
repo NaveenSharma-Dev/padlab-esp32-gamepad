@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10131a">
+  <title>ESP32 Gamepad Control Center</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="layout-fixes.css">
+  <link rel="stylesheet" href="tester.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark"><span></span><span></span><span></span><span></span></div><div><strong>PAD<span>LAB</span></strong><small>ESP32 CONTROL CENTER</small></div></div>
+      <div class="device-card">
+        <div class="device-top"><span class="device-icon">⌁</span><span id="connection-pill" class="pill offline"><i></i><span>Not connected</span></span></div>
+        <h2 id="device-name">ESP32 Gamepad</h2>
+        <p id="device-subtitle">Bluetooth controller · ready to pair</p>
+        <button id="connect-btn" class="button primary full"><span class="button-icon">⟷</span> Connect controller</button>
+        <button id="disconnect-btn" class="button quiet full hidden">Disconnect</button>
+      </div>
+      <nav class="nav-list" aria-label="Main navigation">
+        <button class="nav-item active" data-page="tuning"><span class="nav-glyph">◉</span> Stick tuning</button>
+        <button class="nav-item" data-page="tester"><span class="nav-glyph">⌗</span> Gamepad tester</button>
+        <button class="nav-item" data-page="macros"><span class="nav-glyph">⌘</span> Macros & scripts</button>
+        <button class="nav-item" data-page="profiles"><span class="nav-glyph">▤</span> Profiles</button>
+      </nav>
+      <div class="sidebar-bottom"><div class="connection-help"><span class="help-dot">i</span><div><b>Connection tip</b><p>Select ESP32 Gamepad. If Windows is connected, disconnect it temporarily while scanning. PadLab firmware is required.</p></div></div><div class="sidebar-foot"><span class="status-led"></span> Local profile storage <span class="foot-right">v1.0</span></div></div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar"><div><div class="eyebrow">CONTROLLER SETUP</div><h1 id="page-title">Stick tuning</h1></div><div class="top-actions"><span id="save-indicator" class="save-indicator"><i></i> Saved locally</span><button id="header-export" class="button outline small">Export profile <span>↗</span></button></div></header>
+      <section id="page-tuning" class="page active">
+        <div class="page-intro"><div><h2>Make every movement feel right.</h2><p>Calibrate each axis independently, shape the response, and push settings to your controller.</p></div><button id="apply-config" class="button primary"><span>↑</span> Apply to controller</button></div>
+        <div class="tuning-layout">
+          <div class="axis-column">
+            <section class="panel axis-panel">
+              <div class="panel-heading"><div class="stick-title"><div class="stick-badge left">L</div><div><h3>Left stick</h3><span>Movement · GPIO 32 / 33</span></div></div><div class="live-tag"><i></i> LIVE</div></div>
+              <div class="stick-visual-row"><div class="stick-visual"><div class="stick-cross x"></div><div class="stick-cross y"></div><div class="stick-ring ring-one"></div><div class="stick-ring ring-two"></div><div class="stick-dot" id="left-dot"></div></div><div class="live-readout"><small>POSITION</small><b id="left-position">X 0.00 <span>·</span> Y 0.00</b><div class="mini-meter"><span id="left-meter"></span></div><small class="muted">Move the stick to preview</small></div></div>
+              <div class="axis-settings" id="left-axes"></div>
+            </section>
+            <section class="panel axis-panel">
+              <div class="panel-heading"><div class="stick-title"><div class="stick-badge right">R</div><div><h3>Right stick</h3><span>Camera · GPIO 34 / 35</span></div></div><div class="live-tag"><i></i> LIVE</div></div>
+              <div class="stick-visual-row"><div class="stick-visual"><div class="stick-cross x"></div><div class="stick-cross y"></div><div class="stick-ring ring-one"></div><div class="stick-ring ring-two"></div><div class="stick-dot" id="right-dot"></div></div><div class="live-readout"><small>POSITION</small><b id="right-position">X 0.00 <span>·</span> Y 0.00</b><div class="mini-meter"><span id="right-meter"></span></div><small class="muted">Move the stick to preview</small></div></div>
+              <div class="axis-settings" id="right-axes"></div>
+            </section>
+          </div>
+          <aside class="panel calibration-panel"><div class="panel-heading"><div><div class="eyebrow">SENSOR SETUP</div><h3>Calibration</h3></div><span class="cal-icon">⌖</span></div><p class="panel-copy">Capture real readings from the ESP32. Keep the stick still for centre calibration.</p><div class="cal-actions"><button class="button outline full" id="capture-centres"><span>⊙</span> Capture all centres</button><div class="cal-caption">Current centre readings</div><div id="centre-summary" class="centre-summary"></div></div><div class="cal-divider"></div><h4>Range calibration</h4><p class="small-copy">Move a stick to its limit, then capture it on each axis below.</p><div id="range-capture" class="range-capture"></div><div class="cal-divider"></div><div class="cal-note"><span>✓</span><p><b>Starting values loaded</b><br>Deadzone 75 · 12-bit range 0–4095 · measured centres from your controller.</p></div><button id="restore-defaults" class="text-button">Restore measured defaults</button></aside>
+        </div>
+      </section>
+
+      <section id="page-tester" class="page">
+        <div class="page-intro"><div><h2>Check every controller input.</h2><p>See button presses, trigger pressure, and stick movement as your controller reports them to this browser.</p></div><button id="tester-toggle" class="button primary"><span>▶</span> Start testing</button></div>
+        <section class="panel tester-device-panel">
+          <div class="tester-device-heading"><div><div class="eyebrow">BROWSER GAMEPAD INPUT</div><h3 id="tester-status-title">Tester is stopped</h3><p id="tester-status-copy">Open this page, keep the tab focused, then press a controller button or move a stick.</p></div><span id="tester-status-pill" class="tester-status-pill"><i></i><span>Waiting</span></span></div>
+          <div class="tester-device-controls"><label for="tester-device">Controller</label><select id="tester-device" disabled><option value="">No controller detected</option></select><span id="tester-device-meta">Open this page and press a controller button to detect it.</span></div>
+          <div id="tester-mapping-note" class="tester-mapping-note hidden"></div>
+        </section>
+        <div class="tester-layout">
+          <section class="panel tester-controls-panel"><div class="panel-heading"><div><div class="eyebrow">BUTTON CHECK</div><h3>Press a control</h3></div><span id="tester-pressed-count" class="count-badge">0 held</span></div>
+            <div class="tester-button-groups">
+              <div class="tester-button-group"><h4>Shoulders & triggers</h4><div id="tester-shoulders" class="tester-key-grid"></div><div id="tester-trigger-values" class="tester-trigger-values"></div></div>
+              <div class="tester-button-group"><h4>Face buttons</h4><div id="tester-face" class="tester-key-grid face-grid"></div></div>
+              <div class="tester-button-group"><h4>Menu & sticks</h4><div id="tester-menu" class="tester-key-grid"></div></div>
+              <div class="tester-button-group"><h4>D-pad</h4><div id="tester-dpad" class="tester-key-grid dpad-grid"></div></div>
+            </div>
+            <div id="tester-raw-buttons" class="tester-raw-buttons hidden"></div>
+          </section>
+          <section class="panel tester-sticks-panel"><div class="panel-heading"><div><div class="eyebrow">STICK CHECK</div><h3>Live position</h3></div><span class="live-tag"><i></i> LIVE</span></div>
+            <div class="tester-stick-grid">
+              <div class="tester-stick-card"><div class="tester-stick-head"><b>Left stick</b><span>LS</span></div><div class="tester-stick-row"><div class="tester-stick"><i class="tester-cross x"></i><i class="tester-cross y"></i><i id="tester-left-dot" class="tester-stick-dot"></i></div><div class="tester-axis-readouts"><label> X <b id="tester-lx">0.00</b></label><label> Y <b id="tester-ly">0.00</b></label></div></div></div>
+              <div class="tester-stick-card"><div class="tester-stick-head"><b>Right stick</b><span>RS</span></div><div class="tester-stick-row"><div class="tester-stick"><i class="tester-cross x"></i><i class="tester-cross y"></i><i id="tester-right-dot" class="tester-stick-dot"></i></div><div class="tester-axis-readouts"><label> X <b id="tester-rx">0.00</b></label><label> Y <b id="tester-ry">0.00</b></label></div></div></div>
+            </div>
+          </section>
+        </div>
+        <div class="notice-row tester-note"><span>i</span><p>This page only displays input the browser receives. It does not send button presses to games or inject macros. If the tester stays empty, make sure Windows recognizes the controller, keep this tab focused, and press a controller button.</p></div>
+      </section>
+
+      <section id="page-macros" class="page">
+        <div class="page-intro"><div><h2>Build a repeatable input sequence.</h2><p>Sequences run on the ESP32 as timed controller reports. They do not inject into games outside the controller.</p></div><button id="new-macro" class="button primary"><span>＋</span> New sequence</button></div>
+        <div class="macro-layout"><section class="panel macro-list-panel"><div class="panel-heading"><div><div class="eyebrow">YOUR LIBRARY</div><h3>Macros & scripts</h3></div><span id="macro-count" class="count-badge">0</span></div><div id="macro-list" class="macro-list"></div><div id="macro-empty" class="empty-state"><div class="empty-icon">⌘</div><b>No sequences yet</b><span>Create a short button or stick sequence.</span><button id="empty-new-macro" class="button outline small">Create first sequence</button></div></section>
+          <section class="panel macro-editor"><div id="macro-editor-content"><div class="editor-empty"><div class="editor-illustration">↳</div><h3>Select a sequence to edit</h3><p>Or create a new one to start building your controller script.</p></div></div></section></div>
+        <div class="notice-row"><span>⚑</span><p>Compatibility depends on the game and platform accepting standard controller input. Keep sequences short, use the stop control, and follow each game's rules.</p></div>
+      </section>
+
+      <section id="page-profiles" class="page">
+        <div class="page-intro"><div><h2>Your setup, saved your way.</h2><p>Profiles include axis calibration, response curves, and your macro library.</p></div><button id="profile-export" class="button primary"><span>↗</span> Export profile</button></div>
+        <div class="profile-grid"><section class="panel profile-current"><div class="eyebrow">CURRENT PROFILE</div><div class="profile-name-row"><div class="profile-avatar">P</div><div><h3 id="profile-name-display">My controller</h3><span id="profile-meta">4 calibrated axes · 0 sequences</span></div><button id="rename-profile" class="button outline small">Rename</button></div><div class="profile-facts"><div><span>Transport</span><b>Bluetooth LE · custom GATT</b></div><div><span>Device</span><b>ESP32-WROOM-32 · Xbox compatible</b></div><div><span>Saved on</span><b>This computer</b></div></div></section><section class="panel profile-import"><div class="import-symbol">⇩</div><h3>Import a profile</h3><p>Load a profile JSON file created by PadLab.</p><button id="import-button" class="button outline">Choose profile file</button><input type="file" id="import-file" accept="application/json,.json" hidden></section></div>
+        <section class="panel profiles-info"><div class="info-mark">i</div><div><b>What gets exported?</b><p>Axis min, centre, max, deadzone, sensitivity, curve and inversion settings, plus all saved macro/script steps. The file stays on your computer unless you choose to share it.</p></div></section>
+      </section>
+      <footer class="main-footer"><span>PADLAB <span class="footer-dot">•</span> ESP32 GAMEPAD CONTROL CENTER</span><span id="firmware-status">Firmware bridge required for device features</span></footer>
+    </main>
+  </div>
+  <div id="toast-region" class="toast-region" aria-live="polite"></div>
+  <dialog id="confirm-dialog" class="dialog"><form method="dialog"><div class="dialog-icon">!</div><h3 id="dialog-title">Stop sequence?</h3><p id="dialog-copy">The ESP32 will release macro controls and stop the current sequence.</p><div class="dialog-actions"><button class="button outline" value="cancel">Keep running</button><button class="button danger" id="dialog-confirm" value="confirm">Stop now</button></div></form></dialog>
+  <script src="app.js" defer></script>
+</body>
+</html>
