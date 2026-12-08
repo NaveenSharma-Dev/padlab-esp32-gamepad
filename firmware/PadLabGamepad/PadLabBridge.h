@@ -80,6 +80,7 @@ class PadLabBridge : public NimBLECharacteristicCallbacks {
     Command command{};
     memcpy(command.bytes, value.data(), value.size());
     command.bytes[value.size()] = '\0';
+    _activityPending = true;
     if (xQueueSend(_queue, &command, 0) != pdTRUE) {
       _queueOverflow = true;
     }
@@ -96,6 +97,19 @@ class PadLabBridge : public NimBLECharacteristicCallbacks {
       notifyState("Command queue is full or the BLE command is too large", false);
     }
     advanceMacro(millis());
+  }
+
+  void setStandby(bool standby) {
+    if (standby && !_standby && _macroActive) stopMacro("standby");
+    _standby = standby;
+  }
+
+  bool macroRunning() const { return _macroActive; }
+
+  bool consumeActivity() {
+    const bool activity = _activityPending;
+    _activityPending = false;
+    return activity;
   }
 
   int16_t processAxis(const char* id, int raw) const {
@@ -174,10 +188,12 @@ class PadLabBridge : public NimBLECharacteristicCallbacks {
 
   QueueHandle_t _queue = nullptr;
   volatile bool _queueOverflow = false;
+  volatile bool _activityPending = false;
   Preferences _prefs;
   NimBLECharacteristic* _control = nullptr;
   NimBLECharacteristic* _status = nullptr;
   bool _ready = false;
+  bool _standby = false;
   AxisConfig _axes[4] = {
     {0,1886,4095,75,1.0f,1.0f,false},
     {0,1856,4095,75,1.0f,1.0f,true},
@@ -287,6 +303,7 @@ class PadLabBridge : public NimBLECharacteristicCallbacks {
     JsonDocument doc;
     if(deserializeJson(doc,payload)) { notifyState("Invalid JSON command",false); return; }
     const char* op=doc["op"] | "";
+    if(_standby && !strcmp(op,"run")) { notifyState("Controller is in standby; press both triggers to wake",false); return; }
     if(!strcmp(op,"get")) { notifyState("Controller settings loaded"); return; }
     if(!strcmp(op,"config")) {
       JsonObjectConst axes=doc["axes"].as<JsonObjectConst>();

@@ -32,6 +32,9 @@
 const uint32_t INPUT_INTERVAL_MS = 5;
 const uint32_t DEBOUNCE_MS = 18;
 const uint32_t TELEMETRY_INTERVAL_MS = 100;
+const uint32_t STANDBY_AFTER_MS = 5UL * 60UL * 1000UL;
+const uint32_t STANDBY_WAKE_HOLD_MS = 800;
+const int16_t STANDBY_AXIS_ACTIVITY = 4000;
 const int16_t LEFT_X_CENTER = 1886;
 const int16_t LEFT_Y_CENTER = 1856;
 const int16_t RIGHT_X_CENTER = 1840;
@@ -69,6 +72,11 @@ ButtonInput buttons[] = {
 const size_t BUTTON_COUNT = sizeof(buttons) / sizeof(buttons[0]);
 uint32_t lastInputUpdate = 0;
 uint32_t lastTelemetry = 0;
+uint32_t lastUserActivity = 0;
+uint32_t wakeComboStartedAt = 0;
+bool standbyMode = false;
+bool wakeComboTiming = false;
+bool wakeTriggersMustRelease = false;
 
 void updateButtons() {
   const uint32_t now = millis();
@@ -89,8 +97,13 @@ void updateButtons() {
       else gamepad->release(buttons[i].xboxButton);
     }
   }
-  const bool leftTrigger = digitalRead(BTN_LT) == LOW || padLab.macroTriggerHeld(true);
-  const bool rightTrigger = digitalRead(BTN_RT) == LOW || padLab.macroTriggerHeld(false);
+  const bool leftPhysical = digitalRead(BTN_LT) == LOW;
+  const bool rightPhysical = digitalRead(BTN_RT) == LOW;
+  if (wakeTriggersMustRelease && !leftPhysical && !rightPhysical) {
+    wakeTriggersMustRelease = false;
+  }
+  const bool leftTrigger = (!wakeTriggersMustRelease && leftPhysical) || padLab.macroTriggerHeld(true);
+  const bool rightTrigger = (!wakeTriggersMustRelease && rightPhysical) || padLab.macroTriggerHeld(false);
   gamepad->setLeftTrigger(leftTrigger ? XBOX_TRIGGER_MAX : 0);
   gamepad->setRightTrigger(rightTrigger ? XBOX_TRIGGER_MAX : 0);
 }
@@ -125,11 +138,69 @@ void updateJoysticks() {
 
 void updateStatusLED() {
   static bool previousConnection = false;
+  static bool previousStandby = false;
   const bool connected = compositeHID.isConnected();
-  if (connected == previousConnection) return;
+  if (connected == previousConnection && standbyMode == previousStandby) return;
   previousConnection = connected;
-  statusLED.setPixelColor(0, connected ? statusLED.Color(0,70,0) : statusLED.Color(0,0,80));
+  previousStandby = standbyMode;
+  if (standbyMode) statusLED.setPixelColor(0, statusLED.Color(0,0,0));
+  else statusLED.setPixelColor(0, connected ? statusLED.Color(0,70,0) : statusLED.Color(0,0,80));
   statusLED.show();
+}
+
+bool hasUserActivity() {
+  static const uint8_t activityPins[] = {
+    BTN_A, BTN_B, BTN_X, BTN_Y, BTN_RT, BTN_RB, BTN_LT, BTN_LB,
+    PIN_DPAD_UP, PIN_DPAD_LEFT, PIN_DPAD_DOWN, PIN_DPAD_RIGHT,
+    BTN_START, BTN_SELECT, BTN_L3, BTN_R3
+  };
+  for (uint8_t pin : activityPins) {
+    if (digitalRead(pin) == LOW) return true;
+  }
+
+  if (abs(padLab.processAxis("lx", analogRead(LEFT_X_PIN))) >= STANDBY_AXIS_ACTIVITY ||
+      abs(padLab.processAxis("ly", analogRead(LEFT_Y_PIN))) >= STANDBY_AXIS_ACTIVITY ||
+      abs(padLab.processAxis("rx", analogRead(RIGHT_X_PIN))) >= STANDBY_AXIS_ACTIVITY ||
+      abs(padLab.processAxis("ry", analogRead(RIGHT_Y_PIN))) >= STANDBY_AXIS_ACTIVITY) return true;
+
+  return padLab.macroRunning() || padLab.consumeActivity();
+}
+
+void releaseControllerInputs() {
+  for (size_t i = 0; i < BUTTON_COUNT; ++i) {
+    if (buttons[i].reportedState) gamepad->release(buttons[i].xboxButton);
+    buttons[i].reportedState = false;
+  }
+  gamepad->setLeftTrigger(0);
+  gamepad->setRightTrigger(0);
+  gamepad->pressDPadDirectionFlag(XboxDpadFlags::NONE);
+  gamepad->setLeftThumb(0, 0);
+  gamepad->setRightThumb(0, 0);
+}
+
+void enterStandby() {
+  if (standbyMode) return;
+  standbyMode = true;
+  padLab.setStandby(true);
+  releaseControllerInputs();
+  updateStatusLED();
+}
+
+void wakeFromStandby() {
+  standbyMode = false;
+  padLab.setStandby(false);
+  wakeTriggersMustRelease = true;
+  wakeComboTiming = false;
+  lastUserActivity = millis();
+  const uint32_t now = millis();
+  for (size_t i = 0; i < BUTTON_COUNT; ++i) {
+    const bool reading = digitalRead(buttons[i].pin);
+    buttons[i].previousReading = reading;
+    buttons[i].stableState = reading;
+    buttons[i].reportedState = false;
+    buttons[i].lastChange = now;
+  }
+  updateStatusLED();
 }
 
 void setup() {
@@ -172,21 +243,47 @@ void setup() {
     statusLED.setPixelColor(0, statusLED.Color(80,20,0));
     statusLED.show();
   }
+  lastUserActivity = millis();
 }
 
 void loop() {
   padLab.loop();
-  updateStatusLED();
   const uint32_t now = millis();
-  if (compositeHID.isConnected() && (uint32_t)(now-lastInputUpdate)>=INPUT_INTERVAL_MS) {
+
+  if (standbyMode) {
+    const bool bothTriggersHeld = digitalRead(BTN_LT) == LOW && digitalRead(BTN_RT) == LOW;
+    if (bothTriggersHeld) {
+      if (!wakeComboTiming) {
+        wakeComboTiming = true;
+        wakeComboStartedAt = now;
+      } else if ((uint32_t)(now - wakeComboStartedAt) >= STANDBY_WAKE_HOLD_MS) {
+        wakeFromStandby();
+      }
+    } else {
+      wakeComboTiming = false;
+    }
+    updateStatusLED();
+    if (standbyMode) {
+      delay(10);
+      return;
+    }
+  }
+
+  if ((uint32_t)(now-lastInputUpdate)>=INPUT_INTERVAL_MS) {
     lastInputUpdate=now;
-    updateButtons();
-    updateDpad();
-    updateJoysticks();
+    if (hasUserActivity()) lastUserActivity = now;
+    else if ((uint32_t)(now-lastUserActivity)>=STANDBY_AFTER_MS) enterStandby();
+
+    if (!standbyMode && compositeHID.isConnected()) {
+      updateButtons();
+      updateDpad();
+      updateJoysticks();
+    }
   }
   if ((uint32_t)(now-lastTelemetry)>=TELEMETRY_INTERVAL_MS) {
     lastTelemetry=now;
     padLab.publishTelemetry(analogRead(LEFT_X_PIN),analogRead(LEFT_Y_PIN),
                             analogRead(RIGHT_X_PIN),analogRead(RIGHT_Y_PIN));
   }
+  updateStatusLED();
 }
