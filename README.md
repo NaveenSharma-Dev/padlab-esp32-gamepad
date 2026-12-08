@@ -2,7 +2,30 @@
 
 PadLab is a local desktop-style configuration app for the ESP32-WROOM-32 Xbox-compatible Bluetooth controller. It provides independent joystick calibration and response tuning, a live gamepad tester, local profiles, and a bounded macro/script editor.
 
-The project mirror did not contain firmware files. The `firmware/PadLabGamepad` folder is therefore a complete companion sketch based on the controller firmware architecture and GPIO/calibration values preserved in the referenced conversation.
+The `firmware/PadLabGamepad` folder contains the companion ESP32 sketch and BLE configuration bridge for the controller's GPIO mapping and calibration values.
+
+## Component list
+
+### Required parts
+
+| Qty. | Component | What to look for |
+|---:|---|---|
+| 1 | ESP32-WROOM-32 development board | ESP32 DevKit-style board with USB programming connection and 3.3 V GPIO. |
+| 2 | Two-axis analog joystick modules | Each module has VCC, GND, X/VRx, and Y/VRy. Power from 3V3 and make sure its analog outputs stay at or below 3.3 V. |
+| 16 | Normally-open momentary buttons or switches | One each for A, B, X, Y, RT, RB, LT, LB, four D-pad directions, Start, Select, L3, and R3. The stick-click buttons can be built into the joystick mechanisms if they provide separate switch terminals. |
+| 1 | WS2812 addressable LED or module | One data input (DIN), compatible with the firmware's GPIO2 signal. Check the module's supply and logic-level requirements. |
+| As needed | Hookup wire and a way to mount the parts | Breadboard for a temporary build, or solderable prototyping board and an enclosure for a finished controller. |
+| 1 | USB data cable for the ESP32 board | Must support data for uploading firmware; a charge-only cable will not work. |
+
+### Helpful LED wiring parts
+
+These are commonly used when wiring a bare WS2812 LED or strip; follow the LED module's own requirements:
+
+- A 330–470 Ω resistor in series with the GPIO2 data line, placed near the LED data input.
+- A bulk capacitor (often 500–1000 µF) across the LED supply and ground near the LED, with a voltage rating above the supply voltage.
+- If the LED is powered at 5 V and does not reliably accept 3.3 V data, a 3.3-to-5 V logic-level shifter for the data line.
+
+The wiring guide below gives the exact GPIO assignment for each joystick axis, button, and the LED. Join all grounds. Do not power joystick modules in a way that lets their analog outputs exceed the ESP32's 3.3 V input limit. This parts list does not specify a battery or charging circuit; choose those only as a separate, properly rated power design.
 
 ## Run the app
 
@@ -44,19 +67,69 @@ Windows pairing only connects the controller's Xbox HID function; it does not in
 
 ## Wiring guide
 
-| Component / signal | ESP32 GPIO | Wiring / calibration |
-|---|---:|---:|
-| Left stick X / VRx | GPIO32 | centre 1886; range 0–4095; deadzone 75 |
-| Left stick Y / VRy | GPIO33 | centre 1856; range 0–4095; deadzone 75 |
-| Right stick X / VRx | GPIO34 | centre 1840; range 0–4095; deadzone 75 |
-| Right stick Y / VRy | GPIO35 | centre 1815; range 0–4095; deadzone 75 |
-| Face buttons: A / B / X / Y | A=GPIO4, B=GPIO18, X=GPIO16, Y=GPIO5 | — |
-| Shoulder buttons and triggers | RT=GPIO22, RB=GPIO23, LT=GPIO3, LB=GPIO1 | — |
-| D-pad directions | Up=GPIO25, Left=GPIO14, Down=GPIO27, Right=GPIO26 | — |
-| Menu buttons / stick clicks | Start=GPIO17, Select=GPIO13, L3=GPIO21, R3=GPIO19 | — |
-| WS2812 data (DIN) | GPIO2 | LED status: blue while waiting, green when Xbox HID is connected; share GND and power per module rating. |
+Use this as a signal-by-signal connection list for the ESP32-WROOM-32. GPIO numbers below are the numbers printed in the firmware pin map. Connect every component ground to ESP32 GND so the signals share a common reference.
 
-Joystick wiring: connect each module VCC to ESP32 3V3, GND to common GND, and X/VRx and Y/VRy outputs to the GPIOs above; keep analog outputs at or below 3V3. Button wiring: connect each switch between its assigned GPIO and GND; the firmware uses internal pull-ups, so pressed reads LOW. All component grounds must be common. The ADC range is 0–4095; X axes are normal and Y axes inverted. GPIO1/3 are used by LB/LT, so keep USB serial logging disabled. GPIO2/GPIO5 are boot-strapping pins; disconnect the LED or Y button if booting fails. Centre capture averages recent readings; move each axis to its physical endpoint before min/max capture.
+### Joystick modules
+
+For each analog joystick module, connect VCC to ESP32 3V3, GND to ESP32 GND, then connect the module's X and Y output pins as shown.
+
+| Joystick | Module output | Connect to ESP32 | Centre ADC | Deadzone |
+|---|---|---:|---:|---:|
+| Left | X / VRx | GPIO32 | 1886 | 75 |
+| Left | Y / VRy | GPIO33 | 1856 | 75 |
+| Right | X / VRx | GPIO34 | 1840 | 75 |
+| Right | Y / VRy | GPIO35 | 1815 | 75 |
+
+The firmware reads 12-bit ADC values (0–4095). The starting calibration range is 0–4095 on every axis. X axes are non-inverted; Y axes are inverted. You can recalibrate min, centre, max, deadzone, gain, curve, and direction in PadLab.
+
+### Push buttons
+
+Each button is a simple switch: connect one terminal to its GPIO and the other terminal to GND. The firmware enables the ESP32's internal pull-up, so a pressed button reads LOW. No external pull-up resistor is needed for these button inputs.
+
+| Button group | Button | GPIO |
+|---|---|---:|
+| Face | A | 4 |
+| Face | B | 18 |
+| Face | X | 16 |
+| Face | Y | 5 |
+| Shoulder / trigger | RT | 22 |
+| Shoulder / trigger | RB | 23 |
+| Shoulder / trigger | LT | 3 |
+| Shoulder / trigger | LB | 1 |
+| D-pad | Up | 25 |
+| D-pad | Left | 14 |
+| D-pad | Down | 27 |
+| D-pad | Right | 26 |
+| Menu / stick click | Start | 17 |
+| Menu / stick click | Select | 13 |
+| Menu / stick click | L3 | 21 |
+| Menu / stick click | R3 | 19 |
+
+### WS2812 status LED
+
+| LED connection | ESP32 connection |
+|---|---|
+| Data In (DIN) | GPIO2 |
+| Ground | ESP32 GND (shared ground) |
+| Power | Use the voltage required by your WS2812 module |
+
+The LED is blue while waiting and green when Xbox HID is connected. Connect the LED's DIN input, not its DOUT output, to GPIO2.
+
+### Quick wiring checks
+
+1. Tie the joystick grounds, button grounds, LED ground, and ESP32 GND together.
+2. Connect joystick VCC to 3V3; do not connect joystick analog outputs to 5V.
+3. Wire each button between its listed GPIO and GND. Pressed means the pin is pulled LOW.
+4. GPIO1 and GPIO3 are used by LB and LT, so keep USB serial logging disabled while those buttons are connected.
+5. GPIO2 and GPIO5 are ESP32 boot-strapping pins and are used by the LED and Y button. If the board fails to boot, disconnect those loads while troubleshooting.
+
+The app's centre capture averages recent live samples. For min/max capture, move one axis to its physical limit before pressing capture.
+
+## Five-minute idle standby
+
+After five minutes without button presses, stick movement, a running macro, or a PadLab command, the firmware enters standby. It sends a neutral gamepad state, turns off the status LED, pauses joystick telemetry, and ignores controller inputs except the wake gesture. To wake it, press and hold **LT + RT together for about 0.8 seconds**, then release both triggers before using them normally. The GPIO mapping stays the same: LT is GPIO3 and RT is GPIO22. BLE remains connected, so the host does not need to pair again.
+
+This is a BLE-preserving standby state, not ESP32 deep sleep: the ESP32 and BLE radio remain powered to keep the connection and watch for the trigger gesture, so battery savings are limited. On the classic ESP32, deep-sleep external wake is restricted to RTC-capable GPIOs; the existing GPIO3/GPIO22 trigger pins are not in that set. A deeper sleep design would require different trigger wiring and would disconnect BLE while asleep.
 
 ## BLE configuration protocol
 
